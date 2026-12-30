@@ -6,7 +6,6 @@ import math
 from dataclasses import replace
 from itertools import chain
 
-from .bitmap_font import is_control
 from .budget import charge_bitmap_work, hold_memory
 from .complex_text import ComplexRun, FontChoice, Strike, has_complex
 from .constants import (
@@ -31,6 +30,7 @@ from .limits import CHARACTER_BYTES
 from .mapping import rounded
 from .objects import EncodedText, GlyphIndices, UnicodeText
 from .position import CurrentPosition
+from .text_encoding import is_control
 from .text_layout import TextLayout, TextRun
 from .vector_font import keeps_axes
 

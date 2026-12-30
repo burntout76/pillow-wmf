@@ -6,7 +6,6 @@ import math
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
-from .bitmap_font import is_control
 from .budget import recall
 from .constants import (
     ASPECT_FILTERING,
@@ -22,7 +21,7 @@ from .mapping import CONVERSION_LIMIT, rounded
 from .numeric import float32
 from .raster_state import DrawingState
 from .text import FontCollection, goes_by
-from .text_encoding import private_use
+from .text_encoding import blank_control, private_use
 from .text_math import glyph_rotation
 from .transformed_font import (
     font_transform,
@@ -470,11 +469,10 @@ class TextRealization:
         """The face drawing each character that an outline ``face`` lacks under a transform, and its font request.
 
         They are the ones upright text takes; see ``FontRun``. A character is
-        left out where none has it, as are control characters, for ``face``
-        to draw its missing glyph. No vector face stands in, as its strokes
+        left out where none has it, for ``face`` to draw its missing glyph. No vector face stands in, as its strokes
         have no ``TransformedFont``.
         """
-        missing = {c for c in characters if not is_control(c) and not character_glyph(face, c, None)}
+        missing = {c for c in characters if not blank_control(c, face.cmap) and not character_glyph(face, c, None)}
         found = {}
         fallbacks = self.fonts.fallback_faces(request, face, missing) if missing else ()
         if not self.fonts.named_links:

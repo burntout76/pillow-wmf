@@ -74,11 +74,22 @@ SEPARATORS = frozenset("\x1c\x1d\x1e\x1f")
 BLANK_CONTROLS = SEPARATORS | frozenset("\t\n\r")
 
 
+def is_control(character):
+    """Whether the language pack shapes a character as a control; the form feed counts as text."""
+    return character < " " and character != "\f" or "\x7f" <= character <= "\x9f"
+
+
 def blank_control(character, cmap):
     """Whether the language pack draws a character as nothing in a face with this ``cmap``."""
     if character in SEPARATORS or "\x80" <= character <= "\x9f":
         return True
     return character in BLANK_CONTROLS and not cmap.get(ord(character))
+
+
+def lacked_controls(characters, cmap):
+    """The control characters that the language pack looks for in another font than one with this ``cmap``."""
+    codes = (one for one in characters if is_control(one) or one == "\f")
+    return [one for one in codes if not (blank_control(one, cmap) or cmap.get(ord(one)))]
 
 
 def decode_utf8(data):

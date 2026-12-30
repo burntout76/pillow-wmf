@@ -1,20 +1,19 @@
-"""Control characters that an outline font lacks.
+"""Control characters that an outline font lacks, which Windows takes from its own fonts.
 
-The same as ``missing_accent_cases`` in every name that ``probe-windows-missing-accents.py`` uses. The fonts differ in
-what makes Windows look for another: the characters of ``WHOLE_GLYPHS`` and rules for Latin. One has a control character
-itself. A stand-in draws most control characters as a box of its own, or has none and a font linked to it has them all.
+The same as ``missing_accent_cases`` in every name that ``probe-windows-missing-accents.py`` uses, but without a
+stand-in: the font for what others lack has none of these characters, and one that had them would be used otherwise.
+The fonts differ in what makes Windows look for another: the characters of ``WHOLE_GLYPHS`` and rules for Latin. One
+has some control characters itself, and others are asked for in other sizes.
 """
 
 from functools import cache
 
 import missing_accent_cases as accents
-import missing_kana_cases as kana
 from kerning_font import WHOLE_GLYPHS, font_bytes
 
 NAME, WINDOWS = "Pillow WMF Code", accents.WINDOWS
 CONTROLS = "".join(map(chr, (*range(0x20), *range(0x7F, 0xA0))))
-UNLENT = "\x05\x06"  # The stand-in lacks these, too.
-OWN = {"own": (0x03, 440, (60, 0, 380, 300))}
+OWN = {"own": (0x03, 700, (60, 0, 640, 300)), "seventeen": (0x11, 760, (60, 0, 700, 300))}
 OUTLINES = {
     "Bare": ({}, ""),
     "Whole": (WHOLE_GLYPHS, ""),
@@ -22,12 +21,7 @@ OUTLINES = {
     "Whole Latin": (WHOLE_GLYPHS | accents.JOINED, accents.RULES),
     "Whole Own": (WHOLE_GLYPHS | OWN, ""),
 }
-# Each has a width and a box of its own, so that a picture tells whether it was drawn and which.
-SIGNS = {
-    f"control{ord(character)}": (ord(character), 300 + 8 * index, (40, 60 + 8 * index, 240, 140 + 8 * index))
-    for index, character in enumerate(CONTROLS)
-}
-BOXES = "AB"
+SIZES = {f"Whole {size}": size for size in (9, 11, 14, 17, 21, 26, 33, 47, 61)}
 
 
 @cache
@@ -35,52 +29,52 @@ def fonts():
     """The family and bytes of each font."""
     letters = {name: accents.LETTERS[name] for name in (".notdef", "space", "A", "B", "ie")}
     options = {"unicode": 0b11 | 1 << 9 | 1 << 31, "pages": accents.LATIN | accents.CYRILLIC}
+    outlines = OUTLINES | dict.fromkeys(SIZES, OUTLINES["Whole"])
     return {
         f"{NAME} {name}": font_bytes(f"{NAME} {name}", letters | more, rules, **options)
-        for name, (more, rules) in OUTLINES.items()
+        for name, (more, rules) in outlines.items()
     }
 
 
 def stand_ins():
-    """Fonts named as Windows' own: with the control characters, and with a link that has them."""
-    options = {"unicode": 0b11 | 1 << 9 | 1 << 31, "pages": accents.LATIN | accents.CYRILLIC, "windows": (920, 210)}
-    signs = {name: sign for name, sign in SIGNS.items() if chr(sign[0]) not in UNLENT}
-    return {
-        "signs": font_bytes(WINDOWS, accents.OTHERS | signs, "", **options),
-        "linked": font_bytes(WINDOWS, accents.OTHERS, "", **options),
-    }
-
-
-@cache
-def linked():
-    """A font to link to the last of ``stand_ins``, of another height."""
-    return kana.link_bytes(f"{NAME} Link", SIGNS)
+    return {}
 
 
 TURNS = accents.TURNS
-MORE_TURNS = "level advanced", "font 30", "font 90", "world 30", "world 90", "down"
+MORE_TURNS = "level advanced", "font 30", "font 90", "world 30", "world 90", "world 180", "down", "across"
 BREAKS = (2, 10)
-SOME = "\x01\x05\x07\t\r\x1c\x7f\x81"
 EACH = {f"{ord(one):02x} between": (f"BA{one}AB", ()) for one in CONTROLS}
 FORMS = {
     f"{ord(character):02x} {name}": value
-    for character in SOME
+    for character in "\x01\x07\t\x0c\x1c\x7f\x81"
     for name, value in {
         "alone": (character, ()),
         "last": (f"BA{character}", ()),
         "first": (f"{character}BA", ()),
         "given": (f"BA{character}AB", (22, 24, 19, 21, 23)),
         "justified": (f"BA {character}A B", (), BREAKS),
+        "extra": (f"BA{character}AB", (), (0, 0), 3),
     }.items()
 } | {
     "two": ("B\x01\x02A", ()),
     "own": ("B\x03A", ()),
+    "own seventeen": ("B\x11A", ()),
     "own and lacked": ("B\x03\x01A", ()),
-    "one unlent": ("B\x01\x05A", ()),
+    "lacked and own": ("B\x01\x03A", ()),
+    "own and delete": ("B\x03\x7fA", ()),
+    "own and high": ("B\x03\x81A", ()),
+    "own between": ("B\x02\x03\x02A", ()),
     "with delete": ("B\x01\x7fA", ()),
+    "delete first": ("B\x7f\x01A", ()),
+    "delete and high": ("B\x7f\x81A", ()),
     "with high": ("B\x01\x81A", ()),
+    "high first": ("B\x81\x01A", ()),
+    "high within": ("B\x01\x81\x02A", ()),
     "high alone": ("B\x81\x82A", ()),
     "with tab": ("B\x01\t\x02A", ()),
+    "with separator": ("B\x01\x1c\x02A", ()),
+    "with feed": ("B\x01\x0c\x02A", ()),
+    "two feeds": ("B\x0c\x0cA", ()),
     "apart": ("B\x01A\x07B", ()),
     "spaced": ("B \x01 A", ()),
     "cyrillic": ("B\x01\u0438", ()),
@@ -91,15 +85,17 @@ KANA = {}
 
 
 def height(family):
-    return -40
+    return -SIZES.get(family.removeprefix(f"{NAME} "), 40)
 
 
 def cases():
     """Each font, whether it is asked for with an @ for vertical text, turn, text and alignment."""
-    turned = [text for text in FORMS if not text.startswith(("05", "0d", "1c"))]
-    turned += [f"{ord(one):02x} between" for one in "\x01\x07\t\x7f"]
+    sized = "01 between", "07 between", "7f between", "0c between", "two", "with delete"
     result = []
-    for family in fonts():
-        result += [(family, False, "level", text, 24 | way) for way in (0, 256) for text in TEXTS]
-        result += [(family, False, turn, text, 24) for turn in MORE_TURNS for text in turned]
-    return result
+    for name in OUTLINES:
+        family = f"{NAME} {name}"
+        texts = TEXTS if name in ("Bare", "Whole") else FORMS
+        result += [(family, False, "level", text, 24 | way) for way in (0, 256) for text in texts]
+        result += [(family, False, turn, text, 24) for turn in MORE_TURNS for text in FORMS]
+    turns = "level", "font 30", "font 90", "down"
+    return result + [(f"{NAME} {name}", False, turn, text, 24) for name in SIZES for turn in turns for text in sized]
