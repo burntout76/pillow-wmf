@@ -124,6 +124,11 @@ class TextRealization:
             return self._linear_transform(), True
         return None, False
 
+    def runs_sideways(self, escapement):
+        """Whether a line of text is turned by a quarter on the device."""
+        m11, _, m21, _ = self._linear_transform()
+        return (m21 if escapement % 1800 == 900 else m11 if escapement % 1800 == 0 else 1) == 0
+
     def general_text(self, request):
         """GM_ADVANCED text whose transform is not a positive scale, page included, takes general placement.
 

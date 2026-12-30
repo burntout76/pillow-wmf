@@ -87,9 +87,13 @@ def blank_control(character, cmap):
 
 
 def lacked_controls(characters, cmap):
-    """The control characters that the language pack looks for in another font than one with this ``cmap``."""
+    """The control characters that the language pack looks for in another font than one with this ``cmap``.
+
+    It finds nothing in any font from U+0010 to U+001F.
+    """
     codes = (one for one in characters if is_control(one) or one == "\f")
-    return [one for one in codes if not (blank_control(one, cmap) or cmap.get(ord(one)))]
+    found = lambda one: cmap.get(ord(one)) and not "\x10" <= one <= "\x1f"  # noqa: E731
+    return [one for one in codes if not (blank_control(one, cmap) or found(one))]
 
 
 def decode_utf8(data):

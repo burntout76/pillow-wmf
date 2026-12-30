@@ -79,6 +79,7 @@ FORMS = {
     "spaced": ("B \x01 A", ()),
     "cyrillic": ("B\x01\u0438", ()),
     "plain": ("BABA", ()),
+    "plain extra": ("BABA", (), (0, 0), 3),
 }
 TEXTS = EACH | FORMS
 KANA = {}
@@ -98,4 +99,8 @@ def cases():
         result += [(family, False, "level", text, 24 | way) for way in (0, 256) for text in texts]
         result += [(family, False, turn, text, 24) for turn in MORE_TURNS for text in FORMS]
     turns = "level", "font 30", "font 90", "down"
-    return result + [(f"{NAME} {name}", False, turn, text, 24) for name in SIZES for turn in turns for text in sized]
+    for at, name in enumerate(SIZES):
+        # Windows keeps the widths that it has measured, so each of the two that need no other font comes first in turn.
+        texts = *("plain", "plain extra")[:: -1 if at % 2 else 1], *sized
+        result += [(f"{NAME} {name}", False, turn, text, 24) for turn in turns for text in texts]
+    return result

@@ -276,10 +276,8 @@ class TextPreparation(LanguagePackText):
             run = self._read_leftward(run, measured=oriented and not explicit)
         if oriented:
             return self._oriented_vector_text(run)
-        # An outline face shapes its control characters with character extra too.
-        shaped_run = language_pack or face.outline
         if turns:
-            return self._single_text(run, general, shaped_run)
+            return self._single_text(run, general, language_pack)
         parted = general or request.escapement % 3600 or face.turned is not None
         # Level text of a raster face goes by the same widths either way.
         if not vector and (parted or face.outline) and analysed and not run.runs:
@@ -291,7 +289,7 @@ class TextPreparation(LanguagePackText):
                 return self._multi_part_text(run, general)
             if not run.advances and (blanks or any(one.glyphs for one in runs)):
                 run = replace(run, advances=tuple(self._placed_widths(run, general)[0]))
-        return self._single_text(run, general, shaped_run)
+        return self._single_text(run, general, language_pack)
 
     def _unslanted(self, run, background):
         """The bounds of a raster run that the language pack draws in one part.

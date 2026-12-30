@@ -1204,9 +1204,10 @@ class ComplexRun:
         cmap, pieces = self.strike.cmap, []
         for index in indices:
             character = self.characters[index]
-            lacked = bool(lacked_controls(character, cmap))
-            if pieces and (lacked == pieces[-1][0] or blank_control(character, cmap)):
-                pieces[-1][1].append(index)
+            # One without a width goes along with those beside it.
+            lacked = None if blank_control(character, cmap) else bool(lacked_controls(character, cmap))
+            if pieces and (None in (lacked, pieces[-1][0]) or lacked == pieces[-1][0]):
+                pieces[-1] = pieces[-1][0] or lacked, [*pieces[-1][1], index]
             else:
                 pieces.append((lacked, [index]))
         return [
@@ -1233,31 +1234,35 @@ class ComplexRun:
         if face:
             whole = self._lent(FALLBACK_FACE, face, 0, whole=True)
             links = fonts.fallback_faces(whole.request, face, lacked)
-            if all(any(one.cmap.get(ord(character)) for one in links) for character in lacked):
+            if all(any(one.cmap.get(ord(character)) for one in (face, *links)) for character in lacked):
                 return self._shape_raw(whole, text, indices)
         if fonts.missing_glyph == "error":
             raise UnsupportedOperation(f"Missing glyph for U+{ord(lacked[0]):04X}")
         fonts.report_missing(own.request, own.face)
         item = self._shape_plain(own, " " * len(text), indices, backward, alone=True)
-        item.advances = self._control_widths(text, known)
-        if backward:
-            item.advances.reverse()
+        item.advances = self._control_widths(text[::-1] if backward else text, known)
         item.width = sum(item.advances)
         return item
 
     def _control_widths(self, text, scaled):
         """The widths of control characters in Windows' own fonts for them, where these are not there."""
-        own, metrics = self.strike, _FALLBACK_METRICS
-        level = not (self.context.general_text(own.request) or own.request.escapement)
+        own, metrics, escapement = self.strike, _FALLBACK_METRICS, self.strike.request.escapement
+        level = not (self.context.mapping.rotated or escapement % 3600) and own.scale[1] > 0
         em = Fraction(sum(own.cell)) / sum(metrics[:2])
         if scaled:
             size = abs(own.face.em_height(own.request.height)) or em
-            cell = [(math.ceil if level else rounded)(size * metric) for metric in metrics[:2]]
+            if level:
+                cell = [math.ceil(size * metric) for metric in metrics[:2]]  # As its hints and tables have it.
+            elif self.context.runs_sideways(escapement):
+                # Like the cell of any font that is turned by a quarter; see ``FontFace``.
+                sixteenths = (rounded(16 * size * (metric + Fraction(1, 64))) for metric in metrics[:2])
+                cell = [math.ceil(Fraction(one, 16)) for one in sixteenths]
+            else:
+                cell = [rounded(size * metric) for metric in metrics[:2]]
             em = int(size * fallback_ratio(own.cell, cell) / 1024)
             return [0 if blank_control(one, own.cmap) else rounded(em * metrics[2]) for one in text]
-        half = rounded(Fraction(int(em), 2))
-        # Hinting makes the glyphs of level text whole pixels wide.
-        full = 2 * half if level else int(em)
+        full = int(em) if level else rounded(em)  # Hinting makes some a pixel wider or narrower in level text.
+        half = rounded(Fraction(full, 2))
         # The first of those fonts draws the last of these, which GDI looks for in no other.
         last = len(text.rstrip(C1_CONTROLS))
         return [full if one == "\x01" else half for one in text[:last]] + [rounded(em * metrics[2])] * (
